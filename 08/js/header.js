@@ -1,33 +1,53 @@
-/* No wheel/touch interception, scroll snapping, jQuery or Slick runtime. */
 document.addEventListener('DOMContentLoaded',()=>{
- document.documentElement.classList.add('js-enabled');
- document.querySelectorAll('.animalTile').forEach(card=>{
-  const button=card.querySelector('.animalToggle'),hint=card.querySelector('.animalToggleHint');let pinned=false;
-  const set=open=>{card.classList.toggle('is-open',open);button.setAttribute('aria-expanded',String(open));if(hint)hint.textContent=open?'설명 닫기 −':'설명 보기 +'};
-  card.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')set(true)});
-  card.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'&&!pinned&&!card.contains(document.activeElement))set(false)});
-  card.addEventListener('focusin',()=>set(true));
-  card.addEventListener('focusout',e=>{if(!card.contains(e.relatedTarget)&&!pinned)set(false)});
-  button.addEventListener('click',()=>{pinned=!pinned;set(pinned)});
-  card.addEventListener('keydown',e=>{if(e.key==='Escape'){pinned=false;set(false)}});
- });
+  document.documentElement.classList.add('js-enabled');
 
- const header=document.querySelector('.header'),menu=document.querySelector('.menuBtn'),nav=header?.querySelector('nav');
- const closeMenu=()=>{nav?.classList.remove('open');menu?.setAttribute('aria-expanded','false');if(menu)menu.textContent='메뉴'};
- const updateHeader=()=>header?.classList.toggle('solid',scrollY>32||document.body.classList.contains('sub-page'));
- updateHeader();addEventListener('scroll',updateHeader,{passive:true});
- menu?.addEventListener('click',()=>{const open=nav?.classList.toggle('open');menu.setAttribute('aria-expanded',String(!!open));menu.textContent=open?'닫기':'메뉴'});
- nav?.querySelectorAll('a').forEach(a=>a.addEventListener('click',closeMenu));
- document.addEventListener('click',e=>{if(header&&!header.contains(e.target))closeMenu()});
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&nav?.classList.contains('open')){closeMenu();menu?.focus()}});
- matchMedia('(min-width:1001px)').addEventListener('change',closeMenu);
- const slides=[...document.querySelectorAll('.zSlide')],status=document.querySelector('.slideStatus');let current=0;
- const show=()=>{slides.forEach((s,i)=>{s.hidden=i!==current;s.setAttribute('aria-label',`${i+1} / ${slides.length}`)});if(status)status.textContent=`${current+1} / ${slides.length}`};
- if(slides.length){show();document.querySelector('.slidePrev')?.addEventListener('click',()=>{current=(current+slides.length-1)%slides.length;show()});document.querySelector('.slideNext')?.addEventListener('click',()=>{current=(current+1)%slides.length;show()})}
- const tabs=[...document.querySelectorAll('.tabList button')];
- const selectTab=index=>tabs.forEach((t,i)=>{const on=i===index;t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;const panel=document.getElementById(t.getAttribute('aria-controls'));if(panel)panel.hidden=!on});
- tabs.forEach((t,i)=>{t.addEventListener('click',()=>selectTab(i));t.addEventListener('keydown',e=>{let n=i;if(e.key==='ArrowRight')n=(i+1)%tabs.length;else if(e.key==='ArrowLeft')n=(i+tabs.length-1)%tabs.length;else if(e.key==='Home')n=0;else if(e.key==='End')n=tabs.length-1;else return;e.preventDefault();selectTab(n);tabs[n].focus()})});if(tabs.length)selectTab(0);
- let opener=null;
- document.querySelectorAll('[data-modal]').forEach(button=>button.addEventListener('click',()=>{const d=document.getElementById(button.dataset.modal);if(d){opener=button;d.showModal()}}));
- document.querySelectorAll('dialog').forEach(d=>{d.querySelectorAll('.close,.btn_close').forEach(b=>b.addEventListener('click',()=>d.close()));d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}});d.addEventListener('close',()=>opener?.focus())});
+  // 천연기념물 카드: 한 번에 하나만 열린다. 마우스는 올리면 열리고, 클릭·터치·Enter는 여닫는다.
+  const cards=[...document.querySelectorAll('.animalTile')];
+  const setCard=(card,open)=>{
+    card.classList.toggle('is-open',open);
+    card.querySelector('.animalToggle').setAttribute('aria-expanded',String(open));
+    card.querySelector('.animalToggleHint').textContent=open?'설명 닫기 −':'설명 보기 +';
+  };
+  const openOnly=target=>cards.forEach(card=>setCard(card,card===target));
+  cards.forEach(card=>{
+    card.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')openOnly(card)});
+    card.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')setCard(card,false)});
+    card.querySelector('.animalToggle').addEventListener('click',()=>openOnly(card.classList.contains('is-open')?null:card));
+  });
+
+  // 머리글과 모바일 메뉴
+  const header=document.querySelector('.header'),menu=header.querySelector('.menuBtn'),nav=header.querySelector('nav');
+  const setMenu=open=>{
+    nav.classList.toggle('open',open);
+    menu.setAttribute('aria-expanded',String(open));
+    menu.textContent=open?'닫기':'메뉴';
+  };
+  const updateHeader=()=>header.classList.toggle('solid',scrollY>32||document.body.classList.contains('sub-page'));
+  updateHeader();
+  addEventListener('scroll',updateHeader,{passive:true});
+  menu.addEventListener('click',()=>setMenu(!nav.classList.contains('open')));
+  nav.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>setMenu(false)));
+  document.addEventListener('click',e=>{if(!header.contains(e.target))setMenu(false)});
+  matchMedia('(min-width:1001px)').addEventListener('change',()=>setMenu(false));
+
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape')return;
+    openOnly(null);
+    if(nav.classList.contains('open')){setMenu(false);menu.focus()}
+  });
+
+  // 첫 화면 슬라이드: 자동으로 넘기지 않는다.
+  const slides=[...document.querySelectorAll('.zSlide')];
+  if(slides.length){
+    const status=document.querySelector('.slideStatus');
+    let current=0;
+    const show=index=>{
+      current=(index+slides.length)%slides.length;
+      slides.forEach((slide,i)=>{slide.hidden=i!==current;slide.setAttribute('aria-label',`${i+1} / ${slides.length}`)});
+      status.textContent=`${current+1} / ${slides.length}`;
+    };
+    show(0);
+    document.querySelector('.slidePrev').addEventListener('click',()=>show(current-1));
+    document.querySelector('.slideNext').addEventListener('click',()=>show(current+1));
+  }
 });
