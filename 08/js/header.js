@@ -1,53 +1,65 @@
 document.addEventListener('DOMContentLoaded',()=>{
-  document.documentElement.classList.add('js-enabled');
-
-  // 천연기념물 카드: 한 번에 하나만 열린다. 마우스는 올리면 열리고, 클릭·터치·Enter는 여닫는다.
-  const cards=[...document.querySelectorAll('.animalTile')];
-  const setCard=(card,open)=>{
-    card.classList.toggle('is-open',open);
-    card.querySelector('.animalToggle').setAttribute('aria-expanded',String(open));
-    card.querySelector('.animalToggleHint').textContent=open?'설명 닫기 −':'설명 보기 +';
-  };
-  const openOnly=target=>cards.forEach(card=>setCard(card,card===target));
-  cards.forEach(card=>{
-    card.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')openOnly(card)});
-    card.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')setCard(card,false)});
-    card.querySelector('.animalToggle').addEventListener('click',()=>openOnly(card.classList.contains('is-open')?null:card));
-  });
-
-  // 머리글과 모바일 메뉴
-  const header=document.querySelector('.header'),menu=header.querySelector('.menuBtn'),nav=header.querySelector('nav');
-  const setMenu=open=>{
-    nav.classList.toggle('open',open);
-    menu.setAttribute('aria-expanded',String(open));
-    menu.textContent=open?'닫기':'메뉴';
-  };
+  // 머리글: 첫 화면에서는 투명하고, 내리면 밝은 배경이 된다.
+  const header=document.querySelector('.header');
   const updateHeader=()=>header.classList.toggle('solid',scrollY>32||document.body.classList.contains('sub-page'));
   updateHeader();
   addEventListener('scroll',updateHeader,{passive:true});
-  menu.addEventListener('click',()=>setMenu(!nav.classList.contains('open')));
-  nav.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>setMenu(false)));
-  document.addEventListener('click',e=>{if(!header.contains(e.target))setMenu(false)});
-  matchMedia('(min-width:1001px)').addEventListener('change',()=>setMenu(false));
 
-  document.addEventListener('keydown',e=>{
-    if(e.key!=='Escape')return;
-    openOnly(null);
-    if(nav.classList.contains('open')){setMenu(false);menu.focus()}
-  });
+  const press=(buttons,on)=>buttons.forEach(b=>b.setAttribute('aria-pressed',String(b===on)));
 
-  // 첫 화면 슬라이드: 자동으로 넘기지 않는다.
-  const slides=[...document.querySelectorAll('.zSlide')];
-  if(slides.length){
-    const status=document.querySelector('.slideStatus');
-    let current=0;
-    const show=index=>{
-      current=(index+slides.length)%slides.length;
-      slides.forEach((slide,i)=>{slide.hidden=i!==current;slide.setAttribute('aria-label',`${i+1} / ${slides.length}`)});
-      status.textContent=`${current+1} / ${slides.length}`;
+  // 첫 화면: 육지·바다를 고르면 배경이 바뀌고, 배경 속 동물(data-first)이 먼저 골라진다.
+  const hero=document.querySelector('.hero');
+  if(hero){
+    const zones=[...hero.querySelectorAll('.zoneSwitch button')];
+    const animals=[...hero.querySelectorAll('.heroChips button')];
+    const more=hero.querySelector('.heroMore');
+    const showAnimal=button=>{
+      press(animals,button);
+      hero.querySelector('.heroName span').textContent=button.textContent;
+      hero.querySelector('.heroText').textContent=button.dataset.live;
+      hero.querySelector('.heroMoreName').textContent=button.textContent+' ';
+      more.href='heritage.html#'+button.dataset.animal;
     };
-    show(0);
-    document.querySelector('.slidePrev').addEventListener('click',()=>show(current-1));
-    document.querySelector('.slideNext').addEventListener('click',()=>show(current+1));
+    const showZone=zone=>{
+      hero.dataset.zone=zone;
+      press(zones,zones.find(b=>b.dataset.zone===zone));
+      hero.querySelectorAll('.heroPhoto,.heroChips').forEach(el=>{el.hidden=el.dataset.zone!==zone});
+      showAnimal(hero.querySelector(`.heroChips[data-zone="${zone}"] [data-first]`));
+    };
+    zones.forEach(b=>b.addEventListener('click',()=>showZone(b.dataset.zone)));
+    animals.forEach(b=>b.addEventListener('click',()=>showAnimal(b)));
+    showZone('land');
+  }
+
+  // 도감: 고른 동물 하나만 보여준다. 주소 끝의 #otter 같은 이름으로도 열린다.
+  const picker=document.querySelector('.guidePicker');
+  if(picker){
+    const filters=[...document.querySelectorAll('.guideFilter button')];
+    const animals=[...picker.querySelectorAll('button')];
+    const status=document.getElementById('guide-status');
+    const show=(button,announce)=>{
+      press(animals,button);
+      document.querySelectorAll('.animal').forEach(el=>{el.hidden=el.id!==button.dataset.animal});
+      if(!announce)return;
+      history.replaceState(null,'','#'+button.dataset.animal);
+      status.textContent=button.querySelector('strong').textContent+' 설명을 아래에 보여줍니다.';
+    };
+    const filter=zone=>{
+      const fits=el=>zone==='all'||el.dataset.zone===zone;
+      press(filters,filters.find(b=>b.dataset.zone===zone));
+      animals.forEach(b=>{b.hidden=!fits(b)});
+      document.querySelectorAll('.guideNext li').forEach(li=>{li.hidden=!fits(li)});
+      const current=animals.find(b=>b.getAttribute('aria-pressed')==='true');
+      if(!fits(current))show(animals.find(fits),true);
+    };
+    const fromAddress=()=>{
+      const button=animals.find(b=>'#'+b.dataset.animal===location.hash);
+      if(button){filter('all');show(button);document.getElementById(button.dataset.animal).scrollIntoView({behavior:'instant'})}
+      return button;
+    };
+    filters.forEach(b=>b.addEventListener('click',()=>filter(b.dataset.zone)));
+    animals.forEach(b=>b.addEventListener('click',()=>show(b,true)));
+    addEventListener('hashchange',fromAddress);
+    if(!fromAddress())show(animals[0]);
   }
 });
